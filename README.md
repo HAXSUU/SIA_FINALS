@@ -17,7 +17,7 @@ A REST API for managing movies, genres, directors, actors, casts and reviews. Bu
 - [Authentication](#authentication)
 - [Endpoints](#endpoints)
 - [Request Fields](#request-fields)
-- [Filters](#filters)
+- [GET Query Parameters](#get-query-parameters)
 - [Editing and Deleting](#editing-and-deleting)
 - [Record IDs](#record-ids)
 - [Response Codes](#response-codes)
@@ -434,20 +434,103 @@ Records point to other records, so add them in this order:
 
 ---
 
-## Filters
+## GET Query Parameters
 
-Add filters after `?` and combine them with `&`.
+Query parameters are options added to the end of a **GET** URL, after a `?`. They narrow down the list that comes back. Join several with `&`:
 
-| Request | Result |
+```
+GET /api/movies?genreId=1&status=playing&receivedOscar=true
+```
+
+They only work on the **list request** (`GET /api/{resource}`). They do nothing on `GET /api/{resource}/:id` or `GET /api/movies/:id/details`. Like every other API request, they need the Bearer token.
+
+### Parameters per resource
+
+| Resource | Parameter | Type | What it does |
+|---|---|---|---|
+| `/api/movies` | `genreId` | whole number | Only movies of this genre |
+| `/api/movies` | `directorId` | whole number | Only movies by this director |
+| `/api/movies` | `status` | text | Only movies with this status: `playing` (Now Playing) or `soon` (Coming Soon) |
+| `/api/movies` | `receivedOscar` | `true` or `false` | `true` returns Oscar winners; anything else returns movies without an Oscar |
+| `/api/movies` | `q` | text | Search for words in the **title or description** (not case sensitive) |
+| `/api/movie-actors` | `movieId` | whole number | The cast of one movie |
+| `/api/movie-actors` | `actorId` | whole number | Every movie one actor appears in |
+| `/api/reviews` | `movieId` | whole number | Reviews of one movie |
+| `/api/genres` | none | | Returns all genres |
+| `/api/directors` | none | | Returns all directors |
+| `/api/actors` | none | | Returns all actors |
+
+Path parameters are different: `:id` in `GET /api/movies/:id` is part of the URL path (for example `/api/movies/5`), not a query parameter, and must be a positive whole number.
+
+### Examples
+
+| Goal | Request |
 |---|---|
-| `GET /api/movies?genreId=1` | Movies of one genre |
-| `GET /api/movies?directorId=2` | Movies of one director |
-| `GET /api/movies?status=playing` | Movies that are `playing` or `soon` |
-| `GET /api/movies?receivedOscar=true` | Oscar-winning movies |
-| `GET /api/movies?q=space` | Search title and description |
-| `GET /api/movie-actors?movieId=1` | Cast of one movie |
-| `GET /api/movie-actors?actorId=2` | Movies of one actor |
-| `GET /api/reviews?movieId=1` | Reviews of one movie |
+| All Sci-Fi movies (genre 2) | `GET /api/movies?genreId=2` |
+| All movies by director 3 | `GET /api/movies?directorId=3` |
+| Movies that are Coming Soon | `GET /api/movies?status=soon` |
+| Oscar winners | `GET /api/movies?receivedOscar=true` |
+| Search for the word "space" | `GET /api/movies?q=space` |
+| Oscar winners in genre 1 that are Now Playing | `GET /api/movies?genreId=1&status=playing&receivedOscar=true` |
+| Search inside one genre | `GET /api/movies?genreId=2&q=dream` |
+| Cast of movie 1 | `GET /api/movie-actors?movieId=1` |
+| Movies of actor 4 | `GET /api/movie-actors?actorId=4` |
+| One actor in one movie | `GET /api/movie-actors?movieId=1&actorId=4` |
+| Reviews of movie 1 | `GET /api/reviews?movieId=1` |
+
+**Sample response** for `GET /api/movies?status=soon` (an array, sorted by ID):
+
+```json
+[
+  {
+    "id": 12,
+    "movieId": 12,
+    "title": "Example Movie",
+    "releaseYear": 2027,
+    "genreId": 2,
+    "directorId": 3,
+    "status": "soon",
+    "receivedOscar": false
+  }
+]
+```
+
+If nothing matches, the response is an empty array: `[]`.
+
+### How filters behave
+
+- **Combining:** all parameters are joined with AND. A movie must match every one to appear.
+- **Exact match:** `genreId`, `directorId`, `movieId`, `actorId` and `status` must match exactly. `q` is the only partial, case-insensitive search.
+- **`receivedOscar`:** only the text `true` means true. Any other value (including `false` or `yes`) is treated as false.
+- **Unknown parameters** (for example `?color=red`) are ignored, and the full list is returned.
+- **Sorting:** results are always returned in ID order (1, 2, 3, ...).
+
+### Errors
+
+| Request | Status | Response |
+|---|---|---|
+| `GET /api/movies?genreId=abc` | `400` | `{ "error": "genreId must be a whole number." }` |
+| `GET /api/movie-actors?movieId=1.5` | `400` | `{ "error": "movieId must be a whole number." }` |
+| No Bearer token | `401` | `{ "message": "Please sign up or log in to access this resource." }` |
+
+### Using query parameters in Postman
+
+1. Create a **GET** request, for example `http://localhost:3000/api/movies`.
+2. Open the **Params** tab.
+3. Type the parameter name in the **Key** column (for example `genreId`) and the value in **Value** (for example `2`). Postman adds `?genreId=2` to the URL for you.
+4. Add more rows for more filters. Untick a row to turn that filter off without deleting it.
+5. Make sure **Authorization** is set to Bearer Token with `{{BearerToken}}`, then click **Send**.
+
+### Website equivalents
+
+| Website feature | API query |
+|---|---|
+| Search box (title) | `?q=text` (the website also searches genre, director, actor, character and year in the browser) |
+| Now Playing tab | `?status=playing` |
+| Coming Soon tab | `?status=soon` |
+| Oscar Winners tab | `?receivedOscar=true` |
+| Cast list of a movie | `/api/movie-actors?movieId=` |
+| Reviews tab of a movie | `/api/reviews?movieId=` |
 
 ---
 
